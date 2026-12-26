@@ -1,133 +1,31 @@
-<mat-card align="center" *ngIf="this.start">
-  <mat-card-title-group *ngIf="!this.submitted">
-    <mat-card-title>{{ this.json[this.index].original_title }} </mat-card-title>
-    <mat-card-subtitle>{{ this.json[this.index].tmdbId }}</mat-card-subtitle>
-    <!-- <img matCardImage src="none" /> -->
-  </mat-card-title-group>
-  <div *ngIf="this.submitted && this.watched">
-    <button
-      mat-flat-button
-      color="primary"
-      (click)="Watched(1)"
-      mat-button
-    >
-      I enjoyed this movie 👍
-    </button>
-    <button
-      mat-flat-button
-      color="primary"
-      (click)="Watched(-1)"
-      mat-button
-    >
-      I didn't enjoy this movie 👎
-    </button>
-    <br>
-    <!-- TODO: Retain AI Button -->
-  </div>
-  <div align="center" *ngIf="this.submitted && !this.watched">
-    <!-- <mat-progress-spinner
-   class="example-margin"
-   [color]="'primary'"
-   [mode]="'indeterminate'">
-</mat-progress-spinner> -->
-    <strong *ngIf="this.error"
-      >Error: Could not find anyone with that username, please try again
-      <br /><br
-    /></strong>
-
-    <!-- Please login to view Results -->
-
-    <!-- <button (click)="getUsers()">Get List Of Users</button>
-    <button (click)="makeGroup()">Get Group</button> -->
-    <ng-select
-      *ngIf="this.users.length > 0"
-      [items]="this.users"
-      bindLabel="name"
-      placeholder="Select users to display group recommendations"
-      appendTo="body"
-      multiple="true"
-      [(ngModel)]="this.selected"
-    >
-    </ng-select>
-    <!-- <p *ngFor="let user of this.users">
-      Enter {{ user }} to view their reccomendations
-    </p> -->
-    <!-- <input
-      type="text"
-      [(ngModel)]="this.username"
-      name="username"
-      placeholder="Username"
-      required
-    /> -->
-    <input type="hidden" name="data" value="{{ this.final }}" /><br />
-    <button
-      mat-stroked-button
-      color="primary"
-      type="submit"
-      class="btn btn-success"
-      (click)="toggleSubmit()"
-    >
-      View Results
-    </button>
-  </div>
-  <div align="center" *ngIf="!this.submitted">
-    <div
-      class="cover"
-      [ngStyle]="{ 'background-image': 'url(' + this.src + ')' }"
-      [ngStyle]="{ visibility: this.image }"
-    ></div>
-    <div *ngIf="this.image == 'hidden'">
-      <mat-progress-spinner
-        class="example-margin"
-        [color]="'primary'"
-        [mode]="'indeterminate'"
-        class="mini"
-        [ngStyle]="{
-          border: 'none',
-          margin: 'auto',
-          position: 'absolute',
-          left: 0,
-          right: 0
-        }"
-      >
-      </mat-progress-spinner>
-      <!-- <img class="mini" [ngStyle]="{'border':'none','margin':'auto', 'position':'absolute', 'left':0,'right':0}"  src="assets/loader.gif"/> -->
-    </div>
-    <div [ngStyle]="{ visibility: this.image }">
-      <img class="mini" src="{{ this.src }}" (load)="toggleLoad()" />
-    </div>
-  </div>
-  <mat-card-content *ngIf="!this.submitted">
-    <p>Release Date: {{ this.json[this.index].release_date }}</p>
-    <p>Popularity: {{ this.json[this.index].popularity }}</p>
-  </mat-card-content>
-  <mat-card-actions align="center" *ngIf="!this.submitted">
-    <button mat-flat-button color="primary" (click)="lastPoster()">
-      Previous Recommendation ⏮️
-    </button>
-    <button mat-flat-button color="primary" (click)="watchMovie()">
-      Watch Movie 🎦
-    </button>
-    <button mat-flat-button color="primary" (click)="nextPoster(0)" mat-button>
-      Next Recommendation ⏭️</button
-    ><br />
-    <button
-      mat-flat-button
-      color="primary"
-      (click)="watchedAlready()"
-      mat-button
-    >
-      Already Watched This ❎
-    </button>
-
-  </mat-card-actions>
-  <mat-card-footer *ngIf="!this.submitted">
-    <br />
-  </mat-card-footer>
+<mat-card align="center">
+  <p role="status" *ngIf="busy">Working…</p>
+  <p role="alert" *ngIf="error">{{error}}</p>
+  <button mat-button *ngIf="error && !current" (click)="load()" [disabled]="busy">Retry</button>
+  <ng-container *ngIf="!username && profiles.length">
+    <mat-card-title>Public profiles</mat-card-title>
+    <ng-select [items]="profiles" [multiple]="true" [(ngModel)]="choices"
+      [disabled]="busy" placeholder="Choose one or more profiles"></ng-select>
+    <button mat-raised-button color="primary" (click)="combine()"
+      [disabled]="busy || !choices || !choices.length">View recommendations</button>
+  </ng-container>
+  <ng-container *ngIf="current as movie">
+    <p>{{index + 1}} of {{movies.length}}</p>
+    <mat-card-title>{{movie.original_title}}</mat-card-title>
+    <p>{{movie.release_date}}</p>
+    <img *ngIf="poster(movie)" [src]="poster(movie)" alt="Movie poster" class="mini" style="max-width:100%;object-fit:contain">
+    <mat-card-actions align="center">
+      <button mat-button [disabled]="busy || !index" (click)="index = index - 1">Previous</button>
+      <a mat-button [href]="'https://www.themoviedb.org/movie/' + movie.tmdbId" target="_blank" rel="noopener noreferrer">Movie details</a>
+      <button mat-button [disabled]="busy || index + 1 >= movies.length" (click)="index = index + 1">Next</button>
+    </mat-card-actions>
+    <details>
+      <summary>Already watched? Send feedback to {{username}}</summary>
+      <button mat-button (click)="watched(1)" [disabled]="busy">Liked it</button>
+      <button mat-button (click)="watched(-1)" [disabled]="busy">Disliked it</button>
+    </details>
+  </ng-container>
+  <p *ngIf="username && !busy && !error && !movies.length">You’ve reviewed every recommendation.</p>
+  <a mat-button routerLink="/scroll">Rate movies</a>
+  <a mat-button routerLink="/groups" *ngIf="username">Choose another profile</a>
 </mat-card>
-
-<!-- <form action="http://xtrodev.info/python/api/v2/test_response" method="post">
- hidden: <input type="hidden" name="data" value="{{this.json}}"><br>
- not hidden: <input type="text" name="data2" value="{{this.src}}"><br>
- <input type="submit" value="Submit">
-</form> -->

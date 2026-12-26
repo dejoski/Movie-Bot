@@ -1,221 +1,102 @@
-import { ScrollComponent } from './../Scroll/Scroll.component';
-import { HttpService } from './../shared/http.service';
-import { Component, OnInit, ViewChild } from '@angular/core';
+import { Component, OnDestroy, OnInit } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { map } from 'rxjs/operators';
 import { ActivatedRoute, Router } from '@angular/router';
-import { ModalComponent } from 'ngb-modal';
+import { Subscription } from 'rxjs';
+import { timeout } from 'rxjs/operators';
+import { HttpService } from '../shared/http.service';
+import { Movie, moviesOnly, poster, validName } from '../shared/preferences';
 
 @Component({
   selector: 'results-component',
   templateUrl: './results.component.html',
   styleUrls: ['./results.component.css']
 })
-export class ResultsComponent implements OnInit {
-  constructor(
-    private http: HttpClient,
-    private httpservice: HttpService,
-    private route: ActivatedRoute,
-    private router: Router,
-  ) { }
+export class ResultsComponent implements OnInit, OnDestroy {
+  username = '';
+  choices: string[] = [];
+  profiles: string[] = [];
+  movies: Movie[] = [];
+  index = 0;
+  busy = false;
+  error = '';
+  poster = poster;
+  private routeChanges = new Subscription();
+  private request = new Subscription();
 
+  constructor(private http: HttpClient, private service: HttpService,
+              private route: ActivatedRoute, private router: Router) {}
+
+  get current() { return this.movies[this.index]; }
 
   ngOnInit() {
-    const id = this.route.snapshot.paramMap.get('id');
-    console.log(id);
-    // .filter(params => params.order)
-    this.route.queryParams
-      .subscribe(params => {
-        console.log(params); // {order: "popular"}
-
-        this.username = params.username;
-        console.log(this.username); // popular
-        if (this.username) {
-          console.log("WORKS");
-          this.toggleSubmit();
-        }
-      });
-    this.getUsers();
-  }
-  selected;
-  submitted = true;
-  start = true;
-  loading = 'block';
-  bot = [];
-  index = 0;
-  json = [];
-  src = "";
-  final;
-  image = 'hidden';
-  username;
-  users = [];
-  error = false;
-  link = '';
-  name: string;
-  color: string;
-  watched = false;
-  Watched(like) {
-    let feedback = {
-      "tmdbId": this.json[this.index].tmdbId,
-      "like": like,
-      "username":this.username
-    }
-    let body = new FormData();
-    body.append('feedback', JSON.stringify(feedback))
-    this.httpservice.SendPost('/api/v2/watched', body).subscribe(
-      (data) => {
-        console.log(data);
-      },
-      (err) => {
-        console.log(err);
-      },
-      ()=>{
-        console.log("completed")
-      });
-
-      this.submitted = false;
-      this.watched = false;
-      this.nextPoster(0);
-  }
-
-  watchedAlready() {
-    this.watched = true;
-    this.submitted = true;
-  }
-  openDialog(): void {
-    console.log("opening one day");
-  }
-
-  getUsers() {
-    this.httpservice.SendGet('/api/v2/users').subscribe((data) => {
-      console.log(data);
-      this.users = [];
-      data.forEach(user => {
-        this.users.push(user);
-      });
-    });
-  }
-  checkValidLink(link): Boolean {
-    this.httpservice.SendGet("https://www11.123movie.cc/movies/" + link + "/", "").subscribe((data) => {
-      console.log(data);
-      return true
-    });
-    return false
-  }
-  watchMovie() {
-    let title = this.json[this.index].original_title;
-    let body = new FormData();
-    body.append('title', JSON.stringify(title))
-    this.httpservice.SendPost('/api/v2/pirate', body).subscribe((data) => {
-      console.log(data);
-      console.log(data[0]);
-      if (this.checkValidLink(data[0])) {
-        this.link = "https://www11.123movie.cc/movies/" + data[0] + "/";
-      }
-      else if (this.checkValidLink(data[1])) {
-        this.link = "https://www11.123movie.cc/movies/" + data[1] + "/";
-      }
-      else {
-        this.link = "https://www11.123movie.cc/search/?s=" + title;
-      }
-      console.log(this.link);
-      window.open(this.link);
-      // this.router.navigate(['/results'], { queryParams: { username: this.username }, queryParamsHandling: 'merge' });
-    });
-  }
-  makeGroup(users) {
-    let body = new FormData();
-    body.append('users', JSON.stringify(users))
-    this.httpservice.SendPost('/api/v2/combine', body).subscribe((data) => {
-      console.log(data);
-      this.username = data;
-      this.router.navigate(['/results'], { queryParams: { username: this.username }, queryParamsHandling: 'merge' });
+    this.routeChanges = this.route.queryParams.subscribe(params => {
+      this.username = params.username || '';
+      this.load();
     });
   }
 
-  toggleLoad() {
-    this.image = 'unset';
+  ngOnDestroy() {
+    this.routeChanges.unsubscribe();
+    this.request.unsubscribe();
   }
-  toggleSubmit() {
-    if (this.username) {
-      this.submitted = false;
-      this.getJSON().then(data => {
-        this.error = false;
-        this.json = data;
 
-        // this.json = this.shuffleArray(this.json); SORT ARRAY?
-        // console.log(JSON.stringify(this.json[0]));
-        this.src = "https://image.tmdb.org/t/p/w1280/" + this.json[this.index].poster_path;
-        this.start = true;
-        var shuffleArray = function (array) {
-          var m = array.length, t, i;
+  fail(message: string) {
+    this.busy = false;
+    this.error = message;
+  }
 
-          // While there remain elements to shuffle
-          while (m) {
-            // Pick a remaining element…
-            i = Math.floor(Math.random() * m--);
-
-            // And swap it with the current element.
-            t = array[m];
-            array[m] = array[i];
-            array[i] = t;
-          }
-
-          return array;
-        }
-      }).catch((err) => {
-        this.error = true;
-        this.start = true;
-        this.submitted = true;
-        console.log(this.error);
-        console.log("Error");
-      });
+  load() {
+    this.request.unsubscribe();
+    this.movies = [];
+    this.index = 0;
+    this.error = '';
+    this.busy = true;
+    if (!this.username) {
+      this.request = this.service.SendGet('/api/v2/users').pipe(timeout(15000)).subscribe(data => {
+        this.busy = false;
+        this.profiles = Array.isArray(data) ? data.filter(validName) : [];
+        this.choices = [];
+        if (!this.profiles.length) this.fail('No profiles available yet.');
+      }, () => this.fail('Profiles unavailable. Local suggestions are still available on the ratings page.'));
+      return;
     }
-    else {
-      console.log(this.selected);
-      let users = [];
-      this.selected.forEach(name => {
-        let obj = { "name": name }
-        users.push(obj);
-      });
-      console.log(users);
-      this.makeGroup(users);
-
-      // this.submitted = false;
-    }
-
-  }
-  nextPoster(like) {
-    console.log(this.username);
-    this.loading = 'none';
-    this.image = 'hidden';
-    this.src = "";
-    this.final = JSON.stringify(this.json);
-    if (like != 0) {
-      this.json[this.index].like = like;
-      this.bot.push(this.json[this.index]);
-      console.log(this.bot);
-    }
-    this.index += 1;
-    this.src = "https://image.tmdb.org/t/p/w1280/" + this.json[this.index].poster_path;
-
-    this.loading = 'block';
-    this.start = true;
+    if (!validName(this.username)) return this.fail('Invalid profile name.');
+    const path = 'assets/predictions/' + encodeURIComponent(this.username) + '-Predictions.json';
+    this.request = this.http.get<Movie[]>(path).pipe(timeout(15000)).subscribe(data => {
+      this.busy = false;
+      this.movies = Array.isArray(data) ? moviesOnly(data) : [];
+      if (!this.movies.length) this.fail('No recommendations are ready yet.');
+    }, () => this.fail('Recommendations unavailable. Retry when training finishes.'));
   }
 
-  lastPoster() {
-    this.loading = 'none';
-    this.src = "assets/loader.gif";
-    this.index -= 1;
-    this.src = "https://image.tmdb.org/t/p/w1280/" + this.json[this.index].poster_path;
-    this.loading = 'block';
-    this.start = true;
+  view(username: string) {
+    this.busy = false;
+    if (!validName(username)) return this.fail('Could not find this profile.');
+    this.router.navigate(['/results'], { queryParams: { username } });
   }
-  public getJSON(): Promise<any> {
-    this.start = false;
-    const response = this.http.get("assets/predictions/" + this.username + "-Predictions.json").pipe(
-      map((r) => r)
-    ).toPromise();
-    return response;
+
+  combine() {
+    if (this.busy || !this.choices || !this.choices.length) return;
+    if (this.choices.length === 1) return this.view(this.choices[0]);
+    const body = new FormData();
+    body.append('users', JSON.stringify(this.choices.map(name => ({ name }))));
+    this.busy = true;
+    this.error = '';
+    this.request = this.service.SendPost('/api/v2/combine', body).pipe(timeout(30000))
+      .subscribe(name => this.view(name), () => this.fail('Could not combine these profiles.'));
+  }
+
+  watched(like: number) {
+    if (this.busy || !this.current) return;
+    const form = new FormData();
+    form.append('feedback', JSON.stringify({ tmdbId: this.current.tmdbId, like, username: this.username }));
+    this.busy = true;
+    this.error = '';
+    this.request = this.service.SendPost('/api/v2/watched', form).pipe(timeout(15000)).subscribe(result => {
+      this.busy = false;
+      if (result !== 'success') return this.fail('Could not confirm your rating.');
+      this.movies.splice(this.index, 1);
+      this.index = Math.max(0, Math.min(this.index, this.movies.length - 1));
+    }, () => this.fail('Could not confirm your rating. This recommendation is still here.'));
   }
 }

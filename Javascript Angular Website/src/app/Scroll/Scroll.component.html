@@ -1,77 +1,48 @@
-<mat-card align="center" *ngIf="this.start" >
-<strong>{{this.error}}</strong>
-   <!-- <mat-card-title-group *ngIf="!this.submitted"> -->
-    <mat-card-title>{{ this.json[this.index].original_title }} </mat-card-title>
-    <mat-card-subtitle>{{ this.json[this.index].tagline }}</mat-card-subtitle>
-    <!-- <img matCardImage src="none" /> -->
-  <!-- </mat-card-title-group> -->
-  <mat-progress-bar mode="determinate" value="{{this.progress}}"></mat-progress-bar><br>
-  <div align="center" *ngIf="this.submitted">
-    <mat-progress-spinner
-    class="example-margin"
-    [color]="'primary'"
-    [mode]="'indeterminate'">
-</mat-progress-spinner>
-Loading
-<br>
-Creating Your Personal AI - Please Wait.
-<br>
-(This may take a few minutes)
-<br>
-</div>
-
-  <div align="center" *ngIf="!this.submitted">
-    <div
-      class="cover"
-      [ngStyle]="{ 'background-image': 'url(' + this.src + ')' }"
-      [ngStyle]="{'visibility':this.image}"></div>
-    <div *ngIf="this.image=='hidden'">
-      <mat-progress-spinner
-    class="example-margin"
-    [color]="'primary'"
-    [mode]="'indeterminate'" class="mini" [ngStyle]="{'border':'none','margin':'auto', 'position':'absolute', 'left':0,'right':0}">
-  </mat-progress-spinner>
-      <!-- <img class="mini" [ngStyle]="{'border':'none','margin':'auto', 'position':'absolute', 'left':0,'right':0}"  src="assets/loader.gif"/> -->
-    </div>
-    <div [ngStyle]="{'visibility':this.image}">
-      <img class="mini"  src="{{ this.src }}" (load)="toggleLoad()" >
-    </div>
-  </div>
-  <mat-card-content *ngIf="!this.submitted">
-    <p>Release Date: {{ this.json[this.index].release_date }}</p>
-  </mat-card-content>
-  <mat-card-actions align="center" *ngIf="!this.submitted">
-    <button mat-flat-button color="primary" (click)="lastPoster()">
-      (1) Previous ⏮️
-    </button>
-    <button mat-raised-button color="accent" (click)="nextPoster(1)">
-      (2) Like 👍
-    </button>
-    <button mat-raised-button color="warn" (click)="nextPoster(-1)">
-      (3) Dislike 👎
-    </button>
-    <button mat-flat-button color="primary" (click)="nextPoster(0)" mat-button>
-      (4) Unseen Movie ❔
-    </button>
-  </mat-card-actions>
-  <mat-card-content *ngIf="!this.submitted">
-    <p>{{ this.json[this.index].overview }}</p>
-  </mat-card-content>
-  <mat-card-footer *ngIf="!this.submitted">
-    <br />
-    Please enter a username before clicking "Complete -> Train AI"
-    <form #form action='http://xtrodev.info/python/api/v2/test_response' method='post'>
-      <input type="text" [(ngModel)]="this.username" name="username" placeholder="Username" required/>
-      <input type="hidden" name="data" value="{{this.final}}"><br>
-      <button mat-stroked-button type="submit" class="btn btn-success" [disabled]="!username" (click)="toggleSubmit($event);">Complete -> Train AI</button>
-      <!-- form.submit(); -->
-    </form>
-  </mat-card-footer>
+<mat-card align="center">
+  <p *ngIf="loading" role="status">Loading the catalogue…</p>
+  <p *ngIf="error" role="alert">{{error}}</p>
+  <button mat-button *ngIf="!loading && !session.movies.length" (click)="ngOnInit()">Retry</button>
+  <p *ngIf="!saved" role="alert">Storage unavailable. Your ratings will be lost if you leave.</p>
+  <ng-container *ngIf="local">
+    <mat-card-title>Suggestions from your ratings</mat-card-title>
+    <p>Based on release period, language and popularity. No ratings were uploaded.</p>
+    <button mat-raised-button color="primary" (click)="local = false">Return to ratings</button>
+    <p *ngIf="!suggestions.length">No unrated titles remain.</p>
+    <ol style="text-align:left">
+      <li *ngFor="let movie of suggestions">
+        <a [href]="'https://www.themoviedb.org/movie/' + movie.tmdbId" target="_blank" rel="noopener noreferrer">
+          {{movie.original_title}}
+        </a> · {{movie.release_date}}
+      </li>
+    </ol>
+  </ng-container>
+  <ng-container *ngIf="!local && session.movies.length">
+    <p role="status">{{session.votes.size}} rated · {{session.index}} of {{session.movies.length}} reviewed</p>
+    <mat-progress-bar mode="determinate" [value]="100 * session.index / session.movies.length"></mat-progress-bar>
+    <ng-container *ngIf="session.current as movie">
+      <mat-card-title>{{movie.original_title}}</mat-card-title>
+      <p>{{movie.release_date}}</p>
+      <img *ngIf="poster(movie)" [src]="poster(movie)" class="mini" alt="Movie poster" style="max-width:100%;object-fit:contain">
+      <p *ngIf="session.votes.has(movie.tmdbId)">Previously {{session.votes.get(movie.tmdbId) === 1 ? 'liked' : 'disliked'}}</p>
+    </ng-container>
+    <p *ngIf="!session.current">End of the catalogue. Review previous choices or get suggestions.</p>
+    <mat-card-actions align="center">
+      <button mat-button [disabled]="submitted || !session.index" (click)="previous()">1 · Previous</button>
+      <button mat-raised-button color="primary" [disabled]="submitted || !session.current" (click)="rate(1)">2 · Like</button>
+      <button mat-raised-button color="warn" [disabled]="submitted || !session.current" (click)="rate(-1)">3 · Dislike</button>
+      <button mat-button [disabled]="submitted || !session.current" (click)="rate(0)">4 · Skip</button>
+    </mat-card-actions>
+    <button mat-raised-button color="primary" [disabled]="submitted || !session.votes.size" (click)="suggest()">Local suggestions</button>
+    <button mat-button [disabled]="submitted" (click)="reset()">Start over</button>
+    <details>
+      <summary>Train a public profile</summary>
+      <p>Send the selected movie IDs and ratings to the training service. Anyone with the profile name can view its recommendations.</p>
+      <form (ngSubmit)="train()">
+        <label>Public profile <input [(ngModel)]="username" name="username" maxlength="48" [disabled]="submitted" required></label>
+        <button mat-button type="submit" [disabled]="submitted || !session.votes.size || !username.trim()">
+          {{submitted ? 'Training…' : 'Send ratings and train'}}
+        </button>
+      </form>
+    </details>
+  </ng-container>
 </mat-card>
-
-<!-- <form action="http://xtrodev.info/python/api/v2/test_response" method="post">
-  hidden: <input type="hidden" name="data" value="{{this.json}}"><br>
-  not hidden: <input type="text" name="data2" value="{{this.src}}"><br>
-  <input type="submit" value="Submit">
-</form> -->
-
